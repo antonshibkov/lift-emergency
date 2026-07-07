@@ -1,0 +1,996 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0">
+    <title>Аварийная лифтовая служба — Календарь</title>
+    <script src="https://cdn.tailwindcss.com"></script>
+    <script defer src="https://cdn.jsdelivr.net/npm/alpinejs@3.x.x/dist/cdn.min.js"></script>
+    <meta name="theme-color" content="#1e40af">
+    <style>
+        body { -webkit-tap-highlight-color: transparent; }
+        [x-cloak] { display: none !important; }
+        .cal-day {
+            transition: all 0.2s ease-in-out;
+        }
+        .cal-day:hover {
+            transform: scale(1.05);
+            box-shadow: 0 2px 8px rgba(0,0,0,0.15);
+            z-index: 10;
+        }
+        .cal-day:active {
+            transform: scale(0.95);
+            filter: brightness(0.9);
+        }
+        .btn { transition: all 0.2s ease-in-out transform; }
+        .btn:hover { transform: scale(1.01); filter: brightness(1.1); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+        .btn:active { transform: scale(0.99); }
+        .fade-in { animation: fadeIn 0.2s ease-out; }
+        @keyframes fadeIn { from { opacity: 0; transform: scale(0.95); } to { opacity: 1; transform: scale(1); } }
+        .logo-hover { transition: all 0.2s ease; }
+        .logo-hover:hover { filter: brightness(1.15); transform: scale(1.02); }
+    </style>
+</head>
+<body class="bg-gray-100 min-h-screen pb-20" x-data="app()" x-init="init()">
+
+    <header class="bg-blue-800 text-white p-4 shadow-lg sticky top-0 z-50">
+        <div class="max-w-lg mx-auto flex items-center justify-center gap-3 logo-hover cursor-default">
+            <img src="/static/logo-footer.png" alt="Логотип" class="h-10 w-auto">
+            <h1 class="text-xl font-bold">Аварийная служба</h1>
+        </div>
+        <template x-if="user">
+            <div class="absolute right-4 top-1/2 -translate-y-1/2 flex items-center gap-2">
+                <span class="text-sm opacity-80 hidden sm:inline" x-text="user.name"></span>
+                <button @click="logout()" class="btn bg-blue-700 hover:bg-blue-600 p-2 rounded-lg text-sm">Выйти</button>
+            </div>
+        </template>
+    </header>
+
+    <main class="max-w-lg mx-auto p-4 space-y-4">
+
+        <!-- TODAY DUTY WIDGET -->
+        <section class="rounded-2xl shadow-md p-4" :style="todayDuty ? 'background-color:' + hexColor(todayDuty.color) : ''" :class="todayDuty ? '' : 'bg-amber-50 border-l-4 border-amber-400'">
+            <template x-if="todayDuty">
+                <div class="flex items-center gap-4">
+                    <div class="w-14 h-14 rounded-full flex items-center justify-center text-white text-2xl font-bold flex-shrink-0" :style="'background-color:' + hexColor(todayDuty.color) + 'cc'" x-text="todayDuty.name[0]"></div>
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wide opacity-80 text-white">Сегодня на смене</p>
+                        <p class="text-xl font-bold text-white" x-text="todayDuty.name"></p>
+                        <a :href="'tel:' + todayDuty.phone" class="text-white/90 text-sm font-medium flex items-center gap-1 hover:underline">
+                            <svg class="w-4 h-4" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+                            <span x-text="todayDuty.phone"></span>
+                        </a>
+                    </div>
+                </div>
+            </template>
+            <template x-if="!todayDuty">
+                <div class="flex items-center gap-3">
+                    <svg class="w-8 h-8 text-amber-500 flex-shrink-0" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    <div>
+                        <p class="text-xs font-semibold uppercase tracking-wide text-amber-600">Сегодня на смене</p>
+                        <p class="text-lg font-bold text-amber-800">Никого нет</p>
+                    </div>
+                </div>
+            </template>
+        </section>
+
+        <!-- HANDOVER NOTE: incoming mechanic sees note from previous -->
+        <template x-if="user && user.role === 'mechanic' && handoverNote">
+            <section class="bg-blue-50 border-l-4 border-blue-500 rounded-2xl shadow-md p-4 fade-in">
+                <div class="flex items-start gap-3">
+                    <span class="text-2xl">📝</span>
+                    <div class="flex-1">
+                        <p class="text-sm font-semibold text-blue-800">Заметка от предыдущей смены</p>
+                        <p class="text-xs text-blue-600 mb-1">От: <span x-text="handoverNote.from_name"></span></p>
+                        <div class="text-gray-700 text-sm p-2 bg-white rounded-lg max-h-32 overflow-y-auto overflow-x-hidden" style="word-break: break-all; overflow-wrap: break-word; white-space: normal;" x-text="handoverNote.notes"></div>
+                    </div>
+                </div>
+            </section>
+        </template>
+
+        <!-- HANDOVER TIME CONFIRMATION: incoming mechanic confirms time -->
+        <template x-if="user && user.role === 'mechanic' && todayDuty && todayDuty.id !== user.id && todayDuty.handover_status === 'pending'">
+            <section class="bg-amber-50 border-l-4 border-amber-500 rounded-2xl shadow-md p-4 fade-in">
+                <div class="flex items-start gap-3">
+                    <span class="text-2xl">⚠️</span>
+                    <div class="flex-1">
+                        <p class="text-sm font-semibold text-amber-800">Напарник просит пересменку</p>
+                        <p class="text-gray-700 text-sm mt-1">
+                            Пересменка будет в <span class="font-bold" x-text="todayDuty.handover_time"></span>
+                            <template x-if="todayDuty.handover_time === '22:00'">
+                                <span class="text-amber-700"> (вечером вместо стандартных 8:00 утра)</span>
+                            </template>
+                            <template x-if="todayDuty.handover_time === '8:00'">
+                                <span class="text-green-700"> (стандартное время)</span>
+                            </template>
+                        </p>
+                        <p class="text-gray-500 text-xs mt-1">Вы согласны?</p>
+                    </div>
+                </div>
+                <div class="flex gap-3 mt-3">
+                    <button @click="confirmHandoverTime(true)"
+                            class="flex-1 bg-green-500 hover:bg-green-600 text-white font-bold py-2 px-4 rounded-lg text-sm transition">
+                        Да, согласен
+                    </button>
+                    <button @click="confirmHandoverTime(false)"
+                            class="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold py-2 px-4 rounded-lg text-sm transition">
+                        Нет
+                    </button>
+                </div>
+            </section>
+        </template>
+
+        <!-- HANDOVER CONFIRMATION: outgoing mechanic sees confirmation -->
+        <template x-if="user && user.role === 'mechanic' && todayDuty && todayDuty.id === user.id && handoverConfirmation && handoverConfirmation.handover_status === 'confirmed'">
+            <section class="bg-green-50 border-l-4 border-green-500 rounded-2xl shadow-md p-4 fade-in">
+                <div class="flex items-start gap-3">
+                    <span class="text-2xl">✅</span>
+                    <div class="flex-1">
+                        <p class="text-sm font-semibold text-green-800">Напарник согласился на пересменку</p>
+                        <p class="text-gray-700 text-sm mt-1">
+                            Пересменка подтверждена на <span class="font-bold" x-text="handoverConfirmation.handover_time"></span>
+                        </p>
+                    </div>
+                </div>
+            </section>
+        </template>
+
+        <!-- HANDOVER NOTE: outgoing mechanic can leave a note -->
+        <template x-if="user && user.role === 'mechanic' && todayDuty && todayDuty.id === user.id && !handoverSent">
+            <section class="bg-white rounded-2xl shadow-md p-4">
+                <button @click="showHandoverForm = !showHandoverForm" class="w-full flex items-center justify-between text-left">
+                    <span class="text-sm font-semibold text-gray-700">📝 Оставить рапорт напарнику</span>
+                    <svg class="w-5 h-5 text-gray-400 transition-transform" :class="showHandoverForm ? 'rotate-180' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M19 9l-7 7-7-7"/></svg>
+                </button>
+                <div x-show="showHandoverForm" x-transition class="mt-3 space-y-3">
+                    <textarea x-model="handoverText" rows="4" placeholder="Важные нюансы: что на контроле, где ключи, замечания по лифтам..."
+                              class="w-full border-2 border-gray-200 rounded-xl p-3 text-sm focus:border-blue-500 focus:outline-none bg-white resize-none"></textarea>
+                    <select x-model="handoverToUserId" class="w-full border-2 border-gray-200 rounded-xl p-3 text-sm focus:border-blue-500 focus:outline-none bg-white">
+                        <option value="" disabled selected>Кому передать смену</option>
+                        <template x-for="u in mechanics" :key="u.id">
+                            <option :value="u.id" x-text="u.name"></option>
+                        </template>
+                    </select>
+                    <select x-model="handoverTime" class="w-full border-2 border-gray-200 rounded-xl p-3 text-sm focus:border-blue-500 focus:outline-none bg-white">
+                        <option value="8:00">Утро (8:00) — по умолчанию</option>
+                        <option value="22:00">Вечер (22:00) — по согласованию</option>
+                    </select>
+                    <button @click="submitHandover()" :disabled="!handoverText || !handoverToUserId"
+                            class="btn w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white font-bold py-3 px-6 rounded-xl text-base">
+                        Отправить рапорт
+                    </button>
+                </div>
+            </section>
+        </template>
+
+        <!-- UPCOMING SHIFTS WIDGET -->
+        <template x-if="upcomingShifts.length > 0">
+            <section class="bg-white rounded-2xl shadow-md p-4">
+                <h3 class="text-xs font-semibold text-gray-500 uppercase tracking-wide mb-3">Ближайшие смены</h3>
+                <div class="space-y-2">
+                    <template x-for="s in upcomingShifts" :key="s.date">
+                        <div class="flex items-center gap-3 p-2 rounded-lg hover:bg-gray-50">
+                            <div class="w-10 h-10 rounded-full flex items-center justify-center text-white text-sm font-bold flex-shrink-0" :style="'background-color:' + hexColor(s.color)" x-text="s.name[0]"></div>
+                            <div class="flex-1 min-w-0">
+                                <p class="font-medium text-gray-800 text-sm truncate" x-text="s.name"></p>
+                                <p class="text-xs text-gray-500" x-text="fmtDate(s.date)"></p>
+                            </div>
+                            <a :href="'tel:' + s.phone" class="text-blue-500 hover:text-blue-700 p-1 flex-shrink-0">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M3 5a2 2 0 012-2h3.28a1 1 0 01.948.684l1.498 4.493a1 1 0 01-.502 1.21l-2.257 1.13a11.042 11.042 0 005.516 5.516l1.13-2.257a1 1 0 011.21-.502l4.493 1.498a1 1 0 01.684.949V19a2 2 0 01-2 2h-1C9.716 21 3 14.284 3 6V5z"/></svg>
+                            </a>
+                        </div>
+                    </template>
+                </div>
+            </section>
+        </template>
+
+        <!-- LOGIN -->
+        <template x-if="!user && !showRegister && !showPinModal">
+            <section class="bg-white rounded-2xl shadow-md p-6">
+                <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">Вход в систему</h2>
+                <div class="space-y-3">
+                    <select x-model="loginUserId" class="w-full border-2 border-gray-200 rounded-xl p-4 text-lg focus:border-blue-500 focus:outline-none bg-white">
+                        <option value="" disabled selected>Выберите сотрудника</option>
+                        <template x-for="u in allUsers" :key="u.id">
+                            <option :value="u.id" x-text="u.name + ' (' + (u.role === 'engineer' ? 'Инженер' : 'Механик') + ')'"></option>
+                        </template>
+                    </select>
+                    <input type="password" x-model="loginPin" maxlength="4" placeholder="ПИН-код (4 цифры)"
+                           class="w-full border-2 border-gray-200 rounded-xl p-4 text-lg focus:border-blue-500 focus:outline-none bg-white text-center tracking-[0.5em]"
+                           inputmode="numeric" @keydown.enter="login()">
+                    <div x-show="authError" class="text-red-500 text-sm text-center" x-text="authError"></div>
+                    <button @click="login()" :disabled="!loginUserId || !loginPin"
+                            class="btn w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white font-bold py-4 px-6 rounded-xl text-lg">
+                        Войти
+                    </button>
+                    <div class="text-center pt-2">
+                        <button @click="showRegister = true" class="text-blue-500 hover:text-blue-700 text-sm underline">
+                            Зарегистрироваться
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </template>
+
+        <!-- REGISTER -->
+        <template x-if="!user && showRegister && !showPinModal">
+            <section class="bg-white rounded-2xl shadow-md p-6">
+                <h2 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-4">Регистрация нового сотрудника</h2>
+                <div class="space-y-3">
+                    <div>
+                        <input x-model="regName" type="text" placeholder="Фамилия Имя" required
+                               @blur="regNameTouched = true"
+                               :class="regNameTouched && !regNameValid ? 'border-red-400' : regNameTouched && regNameValid ? 'border-green-400' : 'border-gray-200'"
+                               class="w-full border-2 rounded-xl p-4 text-lg focus:border-blue-500 focus:outline-none bg-white">
+                        <p x-show="regNameTouched && !regNameValid" class="text-red-500 text-xs mt-1">Минимум 2 символа, только буквы и пробелы</p>
+                    </div>
+                    <div>
+                        <input x-model="regPhone" type="tel" placeholder="Телефон" required
+                               @blur="regPhoneTouched = true"
+                               :class="regPhoneTouched && !regPhoneValid ? 'border-red-400' : regPhoneTouched && regPhoneValid ? 'border-green-400' : 'border-gray-200'"
+                               class="w-full border-2 rounded-xl p-4 text-lg focus:border-blue-500 focus:outline-none bg-white">
+                        <p x-show="regPhoneTouched && !regPhoneValid" class="text-red-500 text-xs mt-1">Введите корректный номер (от 10 цифр)</p>
+                    </div>
+                    <select x-model="regRole" class="w-full border-2 border-gray-200 rounded-xl p-4 text-lg focus:border-blue-500 focus:outline-none bg-white">
+                        <option value="mechanic">Механик</option>
+                        <option value="engineer">Инженер</option>
+                    </select>
+                    <template x-if="regRole === 'engineer'">
+                        <div>
+                            <input x-model="regEngineerCode" type="password" placeholder="Код доступа для инженера"
+                                   @blur="regCodeTouched = true"
+                                   :class="regCodeTouched && !regCodeValid ? 'border-red-400' : regCodeTouched && regCodeValid ? 'border-green-400' : 'border-purple-200'"
+                                   class="w-full border-2 rounded-xl p-4 text-lg focus:border-purple-500 focus:outline-none bg-purple-50">
+                            <p x-show="regCodeTouched && !regCodeValid" class="text-red-500 text-xs mt-1">Неверный код доступа</p>
+                        </div>
+                    </template>
+                    <div x-show="regError" class="text-red-500 text-sm text-center" x-text="regError"></div>
+                    <button @click="register()" :disabled="!regNameValid || !regPhoneValid || (regRole === 'engineer' && !regCodeValid) || regLoading"
+                            class="btn w-full bg-green-600 hover:bg-green-700 disabled:bg-gray-300 text-white font-bold py-4 px-6 rounded-xl text-lg">
+                        <span x-show="!regLoading">Получить ПИН-код</span>
+                        <span x-show="regLoading">Регистрация...</span>
+                    </button>
+                    <div class="text-center pt-2">
+                        <button @click="showRegister = false" class="text-gray-400 hover:text-gray-600 text-sm underline">
+                            ← Назад ко входу
+                        </button>
+                    </div>
+                </div>
+            </section>
+        </template>
+
+        <!-- PIN MODAL -->
+        <template x-if="showPinModal">
+            <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 fade-in" @click.self="closePinModal()">
+                <div class="bg-white rounded-2xl shadow-2xl p-8 max-w-sm w-full text-center space-y-4 fade-in">
+                    <div class="w-16 h-16 bg-green-100 rounded-full flex items-center justify-center mx-auto">
+                        <svg class="w-10 h-10 text-green-600" fill="none" stroke="currentColor" viewBox="0 0 24 24">
+                            <path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M5 13l4 4L19 7"/>
+                        </svg>
+                    </div>
+                    <h3 class="text-lg font-bold text-gray-800">Регистрация успешна!</h3>
+                    <p class="text-gray-600">Ваш ПИН-код для входа:</p>
+                    <div class="text-4xl font-mono font-bold text-blue-600 tracking-[0.3em] bg-blue-50 py-4 rounded-xl" x-text="generatedPin"></div>
+                    <p class="text-sm text-red-500 font-semibold">Обязательно запишите его!</p>
+                    <button @click="closePinModal()"
+                            class="w-full bg-blue-600 hover:bg-blue-700 text-white font-bold py-3 px-6 rounded-xl text-lg transition active:scale-95">
+                        Готово
+                    </button>
+                </div>
+            </div>
+        </template>
+
+        <!-- LEGEND (always) -->
+        <section class="bg-white rounded-2xl shadow-md p-4">
+            <div class="flex flex-wrap gap-3">
+                <template x-for="u in usersWithColor" :key="u.id">
+                    <div class="flex items-center gap-2">
+                        <div class="w-4 h-4 rounded-full" :style="'background-color:' + hexColor(u.color)"></div>
+                        <span class="text-sm text-gray-600" x-text="u.name"></span>
+                    </div>
+                </template>
+            </div>
+        </section>
+
+        <!-- MONTH NAV + STATUS -->
+        <section class="bg-white rounded-2xl shadow-md p-4">
+            <div class="flex items-center justify-between mb-3">
+                <button @click="prevMonth()" class="p-2 hover:bg-gray-100 rounded-lg">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M15 19l-7-7 7-7"/></svg>
+                </button>
+                <h2 class="text-lg font-bold text-gray-800" x-text="monthLabel()"></h2>
+                <button @click="nextMonth()" class="p-2 hover:bg-gray-100 rounded-lg">
+                    <svg class="w-6 h-6" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                </button>
+            </div>
+            <div class="flex justify-center">
+                <span x-show="monthStatus === 'approved'" class="bg-green-100 text-green-700 text-xs font-semibold px-3 py-1 rounded-full">Табель утверждён</span>
+                <span x-show="monthStatus === 'pending'" class="bg-amber-100 text-amber-700 text-xs font-semibold px-3 py-1 rounded-full">Ожидает утверждения</span>
+                <span x-show="!monthStatus" class="bg-gray-100 text-gray-500 text-xs font-semibold px-3 py-1 rounded-full">Нет данных</span>
+            </div>
+        </section>
+
+        <!-- CALENDAR -->
+        <section class="bg-white rounded-2xl shadow-md p-4">
+            <div class="grid grid-cols-7 gap-1 text-center text-xs font-semibold text-gray-500 mb-2">
+                <div>Пн</div><div>Вт</div><div>Ср</div><div>Чт</div><div>Пт</div><div>Сб</div><div>Вс</div>
+            </div>
+            <div class="grid grid-cols-7 gap-1">
+                <template x-for="i in blankDays()" :key="'b'+i">
+                    <div class="aspect-square"></div>
+                </template>
+                <template x-for="d in daysInMonth()" :key="d">
+                    <div class="aspect-square">
+                        <!-- ENGINEER: all days clickable -->
+                        <template x-if="user && user.role === 'engineer'">
+                            <button @click="openDayModal(d)"
+                                    class="cal-day w-full h-full rounded-xl flex flex-col items-center justify-center cursor-pointer text-white font-bold hover:ring-2 hover:ring-white/50 active:ring-4"
+                                    :style="'background-color:' + (getDayInfo(d) ? hexColor(getDayInfo(d).color) : '#d1d5db')">
+                                <span class="text-sm leading-none" x-text="d"></span>
+                                <span class="text-[8px] leading-none mt-0.5 opacity-80 truncate max-w-full px-0.5" x-text="getDayInfo(d) ? getDayInfo(d).name : ''"></span>
+                            </button>
+                        </template>
+                        <!-- MECHANIC: free day → select -->
+                        <template x-if="!getDayInfo(d) && user && user.role === 'mechanic' && monthStatus !== 'approved'">
+                            <button type="button" @click="toggleDay(d)"
+                                    class="cal-day w-full h-full rounded-xl flex items-center justify-center border-2 text-sm font-semibold cursor-pointer"
+                                    :style="isSelected(d) ? 'background-color:' + hexColor(user.color) + ';color:white;border-color:transparent' : 'background-color:white'"
+                                    :class="isSelected(d) ? 'ring-2 ring-offset-1 ring-white' : 'border-gray-200 text-gray-600 hover:border-gray-400 hover:bg-gray-50'">
+                                <span x-text="d"></span>
+                            </button>
+                        </template>
+                        <!-- MECHANIC: my own pending shift → cancel -->
+                        <template x-if="getDayInfo(d) && user && user.role === 'mechanic' && getDayInfo(d).user_id === user.id && getDayInfo(d).status !== 'approved' && monthStatus !== 'approved'">
+                            <button @click="openCancelModal(d)"
+                                    class="cal-day w-full h-full rounded-xl flex flex-col items-center justify-center cursor-pointer hover:ring-2 hover:ring-red-400 active:ring-4 text-white font-bold"
+                                    :style="'background-color:' + hexColor(getDayInfo(d).color)">
+                                <span class="text-sm leading-none" x-text="d"></span>
+                                <span class="text-[8px] leading-none mt-0.5 opacity-80">моя · ✕</span>
+                            </button>
+                        </template>
+                        <!-- BOOKED: by someone else or approved → disabled -->
+                        <template x-if="getDayInfo(d) && !(user && user.role === 'mechanic' && getDayInfo(d).user_id === user.id && getDayInfo(d).status !== 'approved' && monthStatus !== 'approved') && !(user && user.role === 'engineer')">
+                            <div class="cal-day w-full h-full rounded-xl flex flex-col items-center justify-center cursor-not-allowed text-white font-bold"
+                                 :style="'background-color:' + hexColor(getDayInfo(d).color)">
+                                <span class="text-sm leading-none" x-text="d"></span>
+                                <span class="text-[8px] leading-none mt-0.5 opacity-80 truncate max-w-full px-0.5" x-text="getDayInfo(d).name"></span>
+                            </div>
+                        </template>
+                        <!-- FREE: no access -->
+                        <template x-if="!getDayInfo(d) && (!user || user.role !== 'mechanic' || monthStatus === 'approved') && !(user && user.role === 'engineer')">
+                            <div class="cal-day w-full h-full rounded-xl flex items-center justify-center text-sm text-gray-400 cursor-not-allowed select-none">
+                                <span x-text="d"></span>
+                            </div>
+                        </template>
+                    </div>
+                </template>
+            </div>
+        </section>
+
+        <!-- ENGINEER: DAY MODAL -->
+        <template x-if="showDayModal">
+            <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 fade-in" @click.self="showDayModal = false">
+                <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full space-y-4 fade-in">
+                    <div class="flex items-center justify-between">
+                        <h3 class="text-lg font-bold text-gray-800" x-text="dayModalDate"></h3>
+                        <button @click="showDayModal = false" class="text-gray-400 hover:text-gray-600 text-2xl leading-none">&times;</button>
+                    </div>
+                    <!-- Day is BOOKED -->
+                    <template x-if="dayModalInfo">
+                        <div class="space-y-3">
+                            <div class="flex items-center gap-3 p-3 rounded-xl" :style="'background-color:' + hexColor(dayModalInfo.color) + '20'">
+                                <div class="w-10 h-10 rounded-full flex items-center justify-center text-white font-bold" :style="'background-color:' + hexColor(dayModalInfo.color)" x-text="dayModalInfo.name[0]"></div>
+                                <div>
+                                    <p class="font-semibold text-gray-800">Дежурит:</p>
+                                    <p class="font-bold text-lg" x-text="dayModalInfo.name"></p>
+                                </div>
+                            </div>
+                            <button @click="engineerRemoveDay()"
+                                    class="btn w-full bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-6 rounded-xl text-lg">
+                                Снять с дежурства
+                            </button>
+                        </div>
+                    </template>
+                    <!-- Day is FREE -->
+                    <template x-if="!dayModalInfo">
+                        <div class="space-y-3">
+                            <p class="text-gray-500 text-sm">День свободен. Назначить механика:</p>
+                            <select x-model="dayModalUserId"
+                                    class="w-full border-2 border-gray-200 rounded-xl p-3 text-base focus:border-blue-500 focus:outline-none bg-white">
+                                <option value="" disabled selected>Выберите механика</option>
+                                <template x-for="u in mechanics" :key="u.id">
+                                    <option :value="u.id" x-text="u.name"></option>
+                                </template>
+                            </select>
+                            <button @click="engineerAssignDay()" :disabled="!dayModalUserId"
+                                    class="btn w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white font-bold py-3 px-6 rounded-xl text-lg">
+                                Назначить на день
+                            </button>
+                        </div>
+                    </template>
+                </div>
+            </div>
+        </template>
+
+        <!-- MECHANIC: CANCEL SHIFT MODAL -->
+        <template x-if="showCancelModal">
+            <div class="fixed inset-0 bg-black/50 flex items-center justify-center z-50 p-4 fade-in" @click.self="showCancelModal = false">
+                <div class="bg-white rounded-2xl shadow-2xl p-6 max-w-sm w-full text-center space-y-4 fade-in">
+                    <div class="w-14 h-14 bg-amber-100 rounded-full flex items-center justify-center mx-auto">
+                        <svg class="w-8 h-8 text-amber-500" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M12 9v2m0 4h.01m-6.938 4h13.856c1.54 0 2.502-1.667 1.732-3L13.732 4c-.77-1.333-2.694-1.333-3.464 0L3.34 16c-.77 1.333.192 3 1.732 3z"/></svg>
+                    </div>
+                    <p class="text-gray-800 font-semibold" x-text="'Вы записаны на ' + cancelModalDate + '.'"></p>
+                    <p class="text-gray-500 text-sm">Отменить дежурство?</p>
+                    <div class="flex gap-3">
+                        <button @click="showCancelModal = false"
+                                class="flex-1 bg-gray-200 hover:bg-gray-300 text-gray-700 font-bold py-3 px-6 rounded-xl text-base transition">
+                            Нет
+                        </button>
+                        <button @click="confirmCancelShift()"
+                                class="flex-1 bg-red-500 hover:bg-red-600 text-white font-bold py-3 px-6 rounded-xl text-base transition active:scale-95">
+                            Да, отменить
+                        </button>
+                    </div>
+                </div>
+            </div>
+        </template>
+
+        <!-- MECHANIC: save button -->
+        <template x-if="user && user.role === 'mechanic' && selectedDates.length > 0 && monthStatus !== 'approved'">
+            <section class="bg-white rounded-2xl shadow-md p-4">
+                <p class="text-sm text-gray-500 mb-2">Выбрано дней: <span class="font-bold text-gray-800" x-text="selectedDates.length"></span></p>
+                <button @click="saveSchedule()" :disabled="saving"
+                        class="btn w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white font-bold py-3 px-6 rounded-xl text-lg">
+                    <span x-show="!saving">Сохранить график</span>
+                    <span x-show="saving">Сохранение...</span>
+                </button>
+            </section>
+        </template>
+
+        <!-- ENGINEER: approve + user management -->
+        <template x-if="user && user.role === 'engineer'">
+            <section class="bg-white rounded-2xl shadow-md p-6">
+                <h2 class="text-sm font-semibold text-purple-600 uppercase tracking-wide mb-4">Панель инженера</h2>
+                <template x-if="monthStatus !== 'approved' && calendarData.length > 0">
+                    <button @click="approveMonth()" :disabled="saving"
+                            class="btn w-full bg-green-500 hover:bg-green-600 disabled:bg-gray-300 text-white font-bold py-3 px-6 rounded-xl text-lg mb-4">
+                        Утвердить табель за <span x-text="monthLabel()"></span>
+                    </button>
+                </template>
+                <template x-if="monthStatus === 'approved'">
+                    <div class="space-y-2 mb-4">
+                        <p class="text-green-600 text-center font-semibold">Табель утверждён</p>
+                        <button @click="unapproveMonth()" :disabled="saving"
+                                class="btn w-full bg-amber-500 hover:bg-amber-600 disabled:bg-gray-300 text-white font-bold py-3 px-6 rounded-xl text-base">
+                            Разблокировать табель (Вернуть в черновик)
+                        </button>
+                    </div>
+                </template>
+                <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Управление персоналом</h3>
+                <div class="space-y-3 mb-6">
+                    <template x-for="u in allUsers" :key="u.id">
+                        <div class="flex items-center justify-between p-3 rounded-lg bg-gray-50">
+                            <div class="flex items-center gap-3">
+                                <div x-show="u.color" class="w-5 h-5 rounded-full flex-shrink-0" :style="'background-color:' + hexColor(u.color)"></div>
+                                <div>
+                                    <p class="font-medium text-gray-800" x-text="u.name"></p>
+                                    <p class="text-xs text-gray-500">
+                                        <a :href="'tel:' + u.phone" class="text-blue-600 hover:underline" x-text="u.phone"></a>
+                                        <span class="text-gray-400"> · PIN: </span><span x-text="u.pin_code || '—'"></span>
+                                    </p>
+                                    <p class="text-xs" :class="u.role === 'engineer' ? 'text-purple-500' : 'text-blue-500'" x-text="u.role === 'engineer' ? 'Инженер' : 'Механик'"></p>
+                                    <template x-if="u.role === 'mechanic' && shiftCounts[u.id] !== undefined">
+                                        <p class="text-xs text-gray-400 mt-0.5">Дежурств: <span class="font-semibold text-gray-600" x-text="shiftCounts[u.id]"></span> смен</p>
+                                    </template>
+                                </div>
+                            </div>
+                            <button @click="removeUser(u.id)" class="text-red-500 hover:text-red-700 p-2">
+                                <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M18.364 18.364A9 9 0 005.636 5.636m12.728 12.728A9 9 0 015.636 5.636m12.728 12.728L5.636 5.636"/></svg>
+                            </button>
+                        </div>
+                    </template>
+                    <template x-if="allUsers.length === 0">
+                        <p class="text-gray-400 text-center py-3 text-sm">Нет сотрудников</p>
+                    </template>
+                </div>
+
+                <!-- Inactive users (collapsed) -->
+                <template x-if="inactiveUsers.length > 0">
+                    <div class="mb-6">
+                        <button @click="showInactive = !showInactive" class="flex items-center gap-2 text-sm text-gray-500 hover:text-gray-700 mb-3">
+                            <svg class="w-4 h-4 transition-transform" :class="showInactive ? 'rotate-90' : ''" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 5l7 7-7 7"/></svg>
+                            Уволенные (<span x-text="inactiveUsers.length"></span>)
+                        </button>
+                        <div x-show="showInactive" class="space-y-3">
+                            <template x-for="u in inactiveUsers" :key="u.id">
+                                <div class="flex items-center justify-between p-3 rounded-lg bg-red-50 opacity-70">
+                                    <div>
+                                        <p class="font-medium text-gray-600" x-text="u.name"></p>
+                                        <p class="text-xs text-gray-400" x-text="u.phone"></p>
+                                    </div>
+                                    <button @click="restoreUser(u.id)" class="text-green-500 hover:text-green-700 p-2" title="Восстановить">
+                                        <svg class="w-5 h-5" fill="none" stroke="currentColor" viewBox="0 0 24 24"><path stroke-linecap="round" stroke-linejoin="round" stroke-width="2" d="M9 12l2 2 4-4m6 2a9 9 0 11-18 0 9 9 0 0118 0z"/></svg>
+                                    </button>
+                                </div>
+                            </template>
+                        </div>
+                    </div>
+                </template>
+                <h3 class="text-sm font-semibold text-gray-500 uppercase tracking-wide mb-3">Добавить сотрудника</h3>
+                <div class="space-y-3">
+                    <input x-model="newName" type="text" placeholder="ФИО" class="w-full border-2 border-gray-200 rounded-xl p-3 text-base focus:border-blue-500 focus:outline-none bg-white">
+                    <input x-model="newPhone" type="tel" placeholder="Телефон" class="w-full border-2 border-gray-200 rounded-xl p-3 text-base focus:border-blue-500 focus:outline-none bg-white">
+                    <input x-model="newPin" type="password" maxlength="4" placeholder="ПИН-код (4 цифры)" class="w-full border-2 border-gray-200 rounded-xl p-3 text-base focus:border-blue-500 focus:outline-none bg-white text-center tracking-[0.5em]" inputmode="numeric">
+                    <select x-model="newRole" class="w-full border-2 border-gray-200 rounded-xl p-3 text-base focus:border-blue-500 focus:outline-none bg-white">
+                        <option value="mechanic">Механик</option>
+                        <option value="engineer">Инженер</option>
+                    </select>
+                    <template x-if="newRole === 'mechanic'">
+                        <div>
+                            <label class="text-xs text-gray-500 block mb-2">Цвет</label>
+                            <div class="flex flex-wrap gap-2">
+                                <template x-for="c in colorPool" :key="c">
+                                    <button @click="newColor = c"
+                                            class="w-8 h-8 rounded-full transition-transform border-2"
+                                            :style="'background-color:' + hexColor(c) + ';border-color:' + (newColor === c ? '#3b82f6' : 'transparent')">
+                                    </button>
+                                </template>
+                            </div>
+                        </div>
+                    </template>
+                    <button @click="addUser()" :disabled="!newName || !newPhone || !newPin"
+                            class="btn w-full bg-blue-600 hover:bg-blue-700 disabled:bg-gray-300 text-white font-bold py-3 px-6 rounded-xl text-lg">
+                        Сохранить
+                    </button>
+                </div>
+            </section>
+        </template>
+
+    </main>
+
+    <script>
+    const COLOR_HEX = {
+        'bg-blue-500':    '#3b82f6',
+        'bg-green-500':   '#22c55e',
+        'bg-orange-500':  '#f97316',
+        'bg-purple-500':  '#a855f7',
+        'bg-red-500':     '#ef4444',
+        'bg-teal-500':    '#14b8a6',
+        'bg-pink-500':    '#ec4899',
+        'bg-indigo-500':  '#6366f1',
+        'bg-yellow-500':  '#eab308',
+        'bg-cyan-500':    '#06b6d4',
+        'bg-rose-500':    '#f43f5e',
+        'bg-emerald-500': '#10b981',
+    };
+    const COLORS = Object.keys(COLOR_HEX);
+    const MONTHS = ['Январь','Февраль','Март','Апрель','Май','Июнь','Июль','Август','Сентябрь','Октябрь','Ноябрь','Декабрь'];
+
+    function app() {
+        return {
+            user: null,
+            loginUserId: '',
+            loginPin: '',
+            authError: '',
+            allUsers: [],
+            calendarData: [],
+            monthStatus: null,
+            selectedDates: [],
+            currentYear: new Date().getFullYear(),
+            currentMonth: new Date().getMonth() + 1,
+            saving: false,
+            newName: '',
+            newPhone: '',
+            newPin: '',
+            newRole: 'mechanic',
+            newColor: 'bg-blue-500',
+            showRegister: false,
+            showPinModal: false,
+            generatedPin: '',
+            regName: '',
+            regPhone: '',
+            regError: '',
+            regLoading: false,
+            regRole: 'mechanic',
+            regEngineerCode: '',
+            regNameTouched: false,
+            regPhoneTouched: false,
+            regCodeTouched: false,
+            inactiveUsers: [],
+            showInactive: false,
+            showDayModal: false,
+            dayModalDate: '',
+            dayModalInfo: null,
+            dayModalUserId: '',
+            todayDuty: null,
+            upcomingShifts: [],
+            handoverNote: null,
+            handoverNoteRead: false,
+            handoverConfirmation: null,
+            showHandoverForm: false,
+            handoverText: '',
+            handoverToUserId: '',
+            handoverTime: '8:00',
+            handoverSent: false,
+            showCancelModal: false,
+            cancelModalDate: '',
+            shiftCounts: {},
+
+            hexColor(cls) {
+                return COLOR_HEX[cls] || '#9ca3af';
+            },
+
+            async init() {
+                await this.loadTodayDuty();
+                await this.loadUsers();
+                this.pickDefaultColor();
+                this.restoreSession();
+                if (this.user) {
+                    await this.loadCalendar();
+                    await this.loadHandover();
+                }
+            },
+
+            async loadTodayDuty() {
+                const r = await fetch('/api/today_duty');
+                const d = await r.json();
+                this.todayDuty = d.none ? null : d;
+            },
+
+            async loadHandover() {
+                if (!this.user || this.user.role !== 'mechanic') return;
+                const r = await fetch(`/api/handover/current?user_id=${this.user.id}`);
+                const d = await r.json();
+                this.handoverNote = d.none ? null : d;
+                const r2 = await fetch(`/api/handover/confirmation?user_id=${this.user.id}`);
+                const d2 = await r2.json();
+                this.handoverConfirmation = d2.none ? null : d2;
+            },
+
+            async submitHandover() {
+                if (!this.handoverText || !this.handoverToUserId) return;
+                const today = new Date().toISOString().slice(0, 10);
+                await fetch('/api/handover/submit', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        date: today,
+                        from_user_id: this.user.id,
+                        to_user_id: parseInt(this.handoverToUserId),
+                        notes: this.handoverText,
+                        handover_time: this.handoverTime
+                    })
+                });
+                this.handoverSent = true;
+                this.showHandoverForm = false;
+                this.handoverText = '';
+            },
+
+            async confirmHandoverTime(approved) {
+                if (!this.todayDuty || !this.todayDuty.shift_id) return;
+                await fetch('/api/handover/confirm', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({
+                        shift_id: this.todayDuty.shift_id,
+                        handover_time: approved ? this.todayDuty.handover_time : '8:00',
+                        handover_status: approved ? 'confirmed' : 'confirmed'
+                    })
+                });
+                await this.loadCalendar();
+                await this.loadTodayDuty();
+                await this.loadHandover();
+            },
+
+            pickDefaultColor() {
+                const used = this.allUsers.filter(u => u.role === 'mechanic' && u.is_active).map(u => u.color);
+                for (const c of COLORS) {
+                    if (!used.includes(c)) { this.newColor = c; return; }
+                }
+                this.newColor = COLORS[0];
+            },
+
+            get colorPool() {
+                const used = this.allUsers.filter(u => u.role === 'mechanic' && u.is_active).map(u => u.color);
+                return COLORS.filter(c => !used.includes(c));
+            },
+
+            get regNameValid() {
+                return this.regName.length >= 2 && /^[а-яёА-ЯЁa-zA-Z\s-]+$/.test(this.regName);
+            },
+
+            get regPhoneValid() {
+                const digits = this.regPhone.replace(/\D/g, '');
+                return digits.length >= 10;
+            },
+
+            get regCodeValid() {
+                return this.regEngineerCode === 'лифт2026';
+            },
+
+            get usersWithColor() {
+                return this.allUsers.filter(u => u.role === 'mechanic' && u.is_active && u.color);
+            },
+
+            get mechanics() {
+                return this.allUsers.filter(u => u.role === 'mechanic' && u.is_active);
+            },
+
+            monthLabel() {
+                return MONTHS[this.currentMonth - 1] + ' ' + this.currentYear;
+            },
+
+            daysInMonth() {
+                return new Date(this.currentYear, this.currentMonth, 0).getDate();
+            },
+
+            blankDays() {
+                const d = new Date(this.currentYear, this.currentMonth - 1, 1).getDay();
+                return d === 0 ? 6 : d - 1;
+            },
+
+            dateStr(day) {
+                return `${this.currentYear}-${String(this.currentMonth).padStart(2,'0')}-${String(day).padStart(2,'0')}`;
+            },
+
+            getDayInfo(day) {
+                const ds = this.dateStr(day);
+                return this.calendarData.find(x => x.date === ds) || null;
+            },
+
+            isSelected(day) {
+                return this.selectedDates.includes(this.dateStr(day));
+            },
+
+            toggleDay(day) {
+                const ds = this.dateStr(day);
+                const idx = this.selectedDates.indexOf(ds);
+                if (idx >= 0) this.selectedDates.splice(idx, 1);
+                else this.selectedDates.push(ds);
+            },
+
+            async loadUsers() {
+                const r = await fetch('/api/users');
+                this.allUsers = await r.json();
+                if (this.user && this.user.role === 'engineer') {
+                    const r2 = await fetch('/api/users/inactive');
+                    this.inactiveUsers = await r2.json();
+                }
+            },
+
+            async loadCalendar() {
+                const r1 = await fetch(`/api/calendar/${this.currentYear}/${this.currentMonth}`);
+                this.calendarData = await r1.json();
+                const r2 = await fetch(`/api/month_status/${this.currentYear}/${this.currentMonth}`);
+                const s = await r2.json();
+                this.monthStatus = s.status;
+                await this.loadShiftsCount();
+            },
+
+            async loadShiftsCount() {
+                const r = await fetch(`/api/shifts_count/${this.currentYear}/${this.currentMonth}`);
+                const data = await r.json();
+                this.shiftCounts = {};
+                for (const item of data) {
+                    this.shiftCounts[item.id] = item.shift_count;
+                }
+            },
+
+            async prevMonth() {
+                this.currentMonth--;
+                if (this.currentMonth < 1) { this.currentMonth = 12; this.currentYear--; }
+                this.selectedDates = [];
+                await this.loadCalendar();
+            },
+
+            async nextMonth() {
+                this.currentMonth++;
+                if (this.currentMonth > 12) { this.currentMonth = 1; this.currentYear++; }
+                this.selectedDates = [];
+                await this.loadCalendar();
+            },
+
+            async login() {
+                this.authError = '';
+                try {
+                    const r = await fetch('/api/auth', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({user_id: parseInt(this.loginUserId), pin_code: String(this.loginPin)})
+                    });
+                    const text = await r.text();
+                    let d;
+                    try { d = JSON.parse(text); } catch(e) {
+                        this.authError = 'Ошибка сервера: ' + text.slice(0, 100);
+                        return;
+                    }
+                    if (d.ok) {
+                        this.user = d.user;
+                        this.loginPin = '';
+                        this.authError = '';
+                        localStorage.setItem('session_user', JSON.stringify(d.user));
+                        await this.loadCalendar();
+                    } else {
+                        this.authError = d.error || 'Неверный ПИН-код';
+                    }
+                } catch(e) {
+                    this.authError = 'Ошибка сети: ' + e.message;
+                }
+            },
+
+            restoreSession() {
+                const saved = localStorage.getItem('session_user');
+                if (saved) {
+                    try {
+                        this.user = JSON.parse(saved);
+                    } catch(e) {
+                        localStorage.removeItem('session_user');
+                    }
+                }
+            },
+
+            logout() {
+                this.user = null;
+                this.loginUserId = '';
+                this.loginPin = '';
+                this.authError = '';
+                this.selectedDates = [];
+                localStorage.removeItem('session_user');
+            },
+
+            async register() {
+                this.regError = '';
+                this.regLoading = true;
+                try {
+                    const r = await fetch('/api/register', {
+                        method: 'POST',
+                        headers: {'Content-Type': 'application/json'},
+                        body: JSON.stringify({
+                            name: this.regName,
+                            phone: this.regPhone,
+                            role: this.regRole,
+                            engineer_code: this.regEngineerCode
+                        })
+                    });
+                    const d = await r.json();
+                    if (d.ok) {
+                        this.generatedPin = d.pin;
+                        this.showPinModal = true;
+                        this.regName = '';
+                        this.regPhone = '';
+                        this.regRole = 'mechanic';
+                        this.regEngineerCode = '';
+                        await this.loadUsers();
+                    } else {
+                        this.regError = d.error || 'Ошибка регистрации';
+                    }
+                } catch(e) {
+                    this.regError = 'Ошибка сети: ' + e.message;
+                }
+                this.regLoading = false;
+            },
+
+            closePinModal() {
+                this.showPinModal = false;
+                this.showRegister = false;
+                this.generatedPin = '';
+            },
+
+            logout() {
+                this.user = null;
+                this.loginUserId = '';
+                this.loginPin = '';
+                this.authError = '';
+                this.selectedDates = [];
+            },
+
+            async removeShift(shiftId) {
+                if (!confirm('Убрать эту смену?')) return;
+                await fetch(`/api/delete_shift/${shiftId}`, {method: 'POST'});
+                await this.loadCalendar();
+            },
+
+            openCancelModal(day) {
+                this.cancelModalDate = this.dateStr(day);
+                this.showCancelModal = true;
+            },
+
+            async confirmCancelShift() {
+                await fetch('/api/cancel_shift', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({user_id: this.user.id, date: this.cancelModalDate})
+                });
+                this.showCancelModal = false;
+                await this.loadCalendar();
+            },
+
+            openDayModal(day) {
+                this.dayModalDate = this.dateStr(day);
+                this.dayModalInfo = this.getDayInfo(day);
+                this.dayModalUserId = '';
+                this.showDayModal = true;
+            },
+
+            async engineerAssignDay() {
+                if (!this.dayModalUserId) return;
+                await fetch('/api/engineer/assign', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({user_id: parseInt(this.dayModalUserId), date: this.dayModalDate})
+                });
+                this.showDayModal = false;
+                await this.loadCalendar();
+            },
+
+            async engineerRemoveDay() {
+                await fetch('/api/engineer/remove', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({date: this.dayModalDate})
+                });
+                this.showDayModal = false;
+                await this.loadCalendar();
+            },
+
+            async saveSchedule() {
+                this.saving = true;
+                await fetch(`/api/book/${this.user.id}`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({dates: this.selectedDates})
+                });
+                this.selectedDates = [];
+                await this.loadCalendar();
+                this.saving = false;
+            },
+
+            async approveMonth() {
+                this.saving = true;
+                await fetch(`/api/approve/${this.currentYear}/${this.currentMonth}`, {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({engineer_id: this.user.id})
+                });
+                await this.loadCalendar();
+                this.saving = false;
+            },
+
+            async unapproveMonth() {
+                this.saving = true;
+                await fetch(`/api/unapprove/${this.currentYear}/${this.currentMonth}`, {
+                    method: 'POST'
+                });
+                await this.loadCalendar();
+                this.saving = false;
+            },
+
+            async addUser() {
+                await fetch('/api/engineer/add_user', {
+                    method: 'POST',
+                    headers: {'Content-Type': 'application/json'},
+                    body: JSON.stringify({name: this.newName, phone: this.newPhone, pin_code: this.newPin, role: this.newRole, color: this.newRole === 'mechanic' ? this.newColor : ''})
+                });
+                this.newName = '';
+                this.newPhone = '';
+                this.newPin = '';
+                this.newRole = 'mechanic';
+                await this.loadUsers();
+                this.pickDefaultColor();
+            },
+
+            async removeUser(id) {
+                if (!confirm('Деактивировать сотрудника?')) return;
+                await fetch('/api/engineer/delete_user/' + id, {method: 'POST'});
+                await this.loadUsers();
+            },
+
+            async restoreUser(id) {
+                await fetch('/api/engineer/restore_user/' + id, {method: 'POST'});
+                await this.loadUsers();
+            }
+        }
+    }
+    </script>
+</body>
+</html>
